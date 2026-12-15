@@ -40,6 +40,10 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl)
             return;
         if (value.toInt() != m_radius) {
             m_radius = value.toInt();
+            // Without the theme's own [app] tokens the chrome keeps following
+            // Hyprland's rounding.
+            if (!m_app.present)
+                m_appRadius = m_radius;
             emit changed();
         }
     });
@@ -103,6 +107,71 @@ QString Theme::readAccent(const QString &path) {
     return kDefaultAccent;
 }
 
+// The shell's shared chrome tokens: [app] in an Omarchy shell.toml. Quoted,
+// bare and commented values all count, as in colors.toml. A section that
+// names none of the keys counts as absent, and the app keeps the fallback.
+Theme::AppChrome Theme::readAppChrome(const QString &path) {
+    AppChrome chrome;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return chrome;
+
+    bool inApp = false;
+    bool seen = false;
+    QTextStream in(&file);
+    while (!in.atEnd()) {
+        const QString line = in.readLine().trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+            continue;
+        if (line.startsWith(QLatin1Char('['))) {
+            inApp = line == QStringLiteral("[app]");
+            continue;
+        }
+        if (!inApp)
+            continue;
+
+        const int equals = line.indexOf(QLatin1Char('='));
+        if (equals < 0)
+            continue;
+        const QString key = line.left(equals).trimmed();
+        QString value = line.mid(equals + 1).trimmed();
+
+        // A value can carry a trailing comment. Inside quotes the '#' belongs
+        // to the string; outside them it starts one.
+        if (value.startsWith(QLatin1Char('"')) || value.startsWith(QLatin1Char('\''))) {
+            const QChar quote = value.front();
+            const int closing = value.indexOf(quote, 1);
+            value = closing > 0 ? value.mid(1, closing - 1) : value.mid(1);
+        } else if (const int comment = value.indexOf(QLatin1Char('#')); comment >= 0) {
+            value = value.left(comment).trimmed();
+        }
+
+        if (key == QStringLiteral("radius")) {
+            bool ok = false;
+            const int radius = value.toInt(&ok);
+            if (ok && radius >= 0) {
+                chrome.radius = radius;
+                seen = true;
+            }
+        } else if (key == QStringLiteral("border-width")) {
+            bool ok = false;
+            const int width = value.toInt(&ok);
+            if (ok && width >= 0) {
+                chrome.borderWidth = width;
+                seen = true;
+            }
+        } else if (key == QStringLiteral("shadow")) {
+            const QString flag = value.toLower();
+            if (flag == QStringLiteral("true") || flag == QStringLiteral("false")) {
+                chrome.shadow = flag == QStringLiteral("true");
+                seen = true;
+            }
+        }
+    }
+    chrome.present = seen;
+    return chrome;
+}
+
 // Black or white, whichever reads on the accent (WCAG relative luminance).
 QString Theme::accentForeground() const {
     const QColor c = QColor::fromString(m_accent);
@@ -124,7 +193,8 @@ void Theme::reload() {
     while (!QFileInfo::exists(ancestor) && ancestor != "/")
         ancestor = QFileInfo(ancestor).absolutePath();
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), m_directory,
-                           m_directory + "/theme", m_directory + "/theme/colors.toml"};
+                           m_directory + "/theme", m_directory + "/theme/colors.toml",
+                           m_directory + "/theme/shell.toml"};
     candidates.removeDuplicates();
     for (const auto &path : candidates)
         if (QFileInfo::exists(path))
@@ -133,6 +203,19 @@ void Theme::reload() {
     const auto accent = readAccent(m_directory + "/theme/colors.toml");
     if (accent != m_accent) {
         m_accent = accent;
+        emit changed();
+    }
+
+    // The shell's chrome tokens win whenever the theme ships them; without
+    // the section the chrome keeps today's behavior, radius included.
+    m_app = readAppChrome(m_directory + "/theme/shell.toml");
+    const int appRadius = m_app.present ? m_app.radius : m_radius;
+    const int appBorderWidth = m_app.present ? m_app.borderWidth : 0;
+    const bool appShadow = m_app.present ? m_app.shadow : true;
+    if (appRadius != m_appRadius || appBorderWidth != m_appBorderWidth || appShadow != m_appShadow) {
+        m_appRadius = appRadius;
+        m_appBorderWidth = appBorderWidth;
+        m_appShadow = appShadow;
         emit changed();
     }
 }

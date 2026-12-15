@@ -777,7 +777,7 @@ ApplicationWindow {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: win.hasVideo ? theme.radius : 0
+            radius: win.hasVideo ? theme.appRadius : 0
             color: "black"
             clip: true
 
@@ -809,7 +809,7 @@ ApplicationWindow {
                 text: qsTr("Open a video")
                 highlighted: true
                 // Material.roundedScale isn't inherited, so the control sets it itself.
-                Material.roundedScale: theme.radius
+                Material.roundedScale: theme.appRadius
                 focusPolicy: Qt.NoFocus
                 font.pixelSize: 18
                 Material.foreground: win.accentForeground
@@ -959,7 +959,7 @@ ApplicationWindow {
             color: "#cc0e0e10"
             border.color: win.accent
             border.width: 2
-            radius: theme.radius
+            radius: theme.appRadius
             Label {
                 anchors.centerIn: parent
                 text: win.hasVideo ? qsTr("Drop to add to the edit") : qsTr("Drop a video to open it")

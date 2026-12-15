@@ -1,10 +1,11 @@
 import QtQuick
 
-// Every dialog's panel: dark, a quiet border, and the corners Hyprland gives
-// windows (sharp on Omarchy's default).
+// Every dialog's panel: dark, and the chrome the theme's shell.toml names
+// for its apps (its border-width, and the corners it shares with windows,
+// Hyprland's rounding when the theme names none).
 Rectangle {
     color: "#1c1c1e"
-    border.width: 1
+    border.width: theme.appBorderWidth
     border.color: "#3a3a3e"
-    radius: theme.radius
+    radius: theme.appRadius
 }

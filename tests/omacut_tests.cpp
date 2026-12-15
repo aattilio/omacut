@@ -409,6 +409,8 @@ private slots:
     void themeFollowsOmarchyInstalledLater();
     void themeFollowsASymlinkSwitch();
     void themeFollowsHyprlandRounding();
+    void themeReadsAppChromeTokens();
+    void themeAppChromeFallsBackWithoutSection();
     void translatorFallsBackToEnglish();
     void translatorFollowsTheLanguageFile();
     void translatorPicksPluralForms();
@@ -3111,6 +3113,70 @@ void BackendTests::themeFollowsHyprlandRounding() {
     QCOMPARE(theme.radius(), 0);
     QVERIFY(writeFile(response, "{\"int\":6}"));
     QTRY_COMPARE(theme.radius(), 6);
+}
+
+void BackendTests::themeReadsAppChromeTokens() {
+    QTemporaryDir dir;
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("theme")));
+    const QString shell = dir.filePath(QStringLiteral("theme/shell.toml"));
+
+    // The staged shell.toml names the app's chrome; the tokens win over
+    // Hyprland's rounding whenever the theme ships them.
+    QVERIFY(writeFile(shell, "[bar]\nbackground = \"#111111\"\n\n[app]\n"
+                             "radius = 2\nborder-width = 2\nshadow = false\n"));
+    Theme theme(dir.path());
+    QCOMPARE(theme.appRadius(), 2);
+    QCOMPARE(theme.appBorderWidth(), 2);
+    QCOMPARE(theme.appShadow(), false);
+
+    // Quoted values and trailing comments count, as in colors.toml.
+    const Theme::AppChrome parsed = Theme::readAppChrome(shell);
+    QVERIFY(parsed.present);
+    QCOMPARE(parsed.radius, 2);
+    QCOMPARE(parsed.borderWidth, 2);
+    QCOMPARE(parsed.shadow, false);
+    QVERIFY(writeFile(shell, "[app]\nradius = \"5\" # rounder\ngarbage = ]\n"));
+    QTRY_COMPARE(theme.appRadius(), 5);
+    // A key the section omits takes its default, not the previous value.
+    QCOMPARE(theme.appBorderWidth(), 0);
+    QCOMPARE(theme.appShadow(), true);
+
+    // A theme switch that drops the section falls back to today's behavior,
+    // the Hyprland rounding included.
+    QVERIFY(writeFile(shell, "[font]\nbase-size = 12\n"));
+    QTRY_COMPARE(theme.appRadius(), theme.radius());
+    QCOMPARE(theme.appBorderWidth(), 0);
+    QCOMPARE(theme.appShadow(), true);
+}
+
+void BackendTests::themeAppChromeFallsBackWithoutSection() {
+    QTemporaryDir dir;
+    const QString response = dir.filePath(QStringLiteral("response.json"));
+    const QString command = dir.filePath(QStringLiteral("hyprctl"));
+    QVERIFY(writeFile(command, "#!/bin/sh\ncat '" + response.toUtf8() + "'\n"));
+    QVERIFY(QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    QVERIFY(writeFile(response, "{\"int\":6}"));
+
+    // No Omarchy at all: the chrome follows Hyprland's rounding, with no
+    // border and the shadow the app has always drawn.
+    Theme theme(dir.path(), nullptr, command);
+    QTRY_COMPARE(theme.appRadius(), 6);
+    QCOMPARE(theme.appBorderWidth(), 0);
+    QCOMPARE(theme.appShadow(), true);
+
+    // A theme directory without an [app] section keeps that fallback too.
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("theme")));
+    QVERIFY(writeFile(dir.filePath(QStringLiteral("theme/colors.toml")), "accent = \"#112233\"\n"));
+    QTRY_COMPARE(theme.accent(), QStringLiteral("#112233"));
+    QCOMPARE(theme.appRadius(), 6);
+    QCOMPARE(theme.appBorderWidth(), 0);
+    QCOMPARE(theme.appShadow(), true);
+
+    // The tokens win over Hyprland's rounding when they arrive.
+    QVERIFY(writeFile(dir.filePath(QStringLiteral("theme/shell.toml")), "[app]\nradius = 0\n"));
+    QTRY_COMPARE(theme.appRadius(), 0);
+    QCOMPARE(theme.radius(), 6);
+    QCOMPARE(theme.appShadow(), true);
 }
 
 void BackendTests::translatorFallsBackToEnglish() {

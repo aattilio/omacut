@@ -72,7 +72,7 @@ Item {
     readonly property real handleW: 14
     // The clip frames' border; the filmstrip sits exactly inside it.
     readonly property int frameW: 3
-    readonly property real frameRadius: theme.radius
+    readonly property real frameRadius: theme.appRadius
     // A clip's ×: its size, its inset from the top and from the end handle,
     // and the narrowest clip that offers one.
     readonly property int removeSize: 20
@@ -361,7 +361,7 @@ Item {
                                         ? (root.clips.length > 1 ? qsTr("Double-click to split · hold to move") : qsTr("Double-click to split")) : ""
         visible: root.enabled && (dragging || (area.mode === EditBar.Idle && area.containsMouse && !area.removeHovered && hint !== ""))
         width: label.implicitWidth + 20; height: dragging ? 32 : 26
-        radius: Math.min(4, theme.radius); color: "#2c2c2f"
+        radius: Math.min(4, theme.appRadius); color: "#2c2c2f"
         x: {
             var at = dragging ? root.positions[area.clipIndex] : null
             var anchor = dragging ? root.xForTime(area.leftEdge ? at.start : at.end) : area.mouseX
